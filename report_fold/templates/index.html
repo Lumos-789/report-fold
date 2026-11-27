@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>report-fold · 季报汇总</title>
+<style>
+  :root { --ink:#1d232b; --muted:#6b7480; --line:#dcd8cf; --paper:#faf8f3; --card:#ffffff; --ok:#1b7d46; --bad:#c0392b; --warn:#a8641c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.6 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; }
+  main { max-width:1320px; margin:0 auto; padding:32px 24px 64px; }
+  h1 { font-size:26px; margin:0; }
+  h1 small { color:var(--muted); font-size:14px; font-weight:400; margin-left:12px; }
+  .sub { color:var(--muted); margin:4px 0 24px; }
+  form { display:flex; gap:12px; align-items:center; flex-wrap:wrap; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  button { background:#1f4e79; color:#fff; border:0; border-radius:8px; padding:9px 18px; font-size:15px; cursor:pointer; }
+  button:hover { background:#17395a; }
+  .links { display:flex; gap:16px; margin:16px 0; }
+  .links a { color:#1f4e79; }
+  .cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:8px 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card b { display:block; font-size:24px; font-weight:600; }
+  .card span { color:var(--muted); font-size:13px; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { padding:9px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  th:nth-child(-n+2), td:nth-child(-n+2) { text-align:left; }
+  th { background:#1f4e79; color:#fff; font-weight:600; font-size:13px; }
+  tr.total td { background:#eef3f8; font-weight:600; }
+  td.pos { color:var(--ok); } td.neg { color:var(--bad); }
+  .tag { display:inline-block; border-radius:999px; padding:1px 10px; font-size:13px; border:1px solid var(--line); }
+  .tag.ok { color:var(--ok); border-color:var(--ok); } .tag.bad { color:#fff; background:var(--bad); border-color:var(--bad); }
+  .tag.warn { color:var(--warn); border-color:var(--warn); }
+  details { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px 16px; margin-top:10px; }
+  summary { cursor:pointer; font-weight:600; }
+  .checks { list-style:none; padding:0; margin:8px 0; }
+  .checks li { display:flex; gap:12px; padding:3px 0; border-top:1px dashed var(--line); }
+  .checks li:first-child { border-top:0; }
+  .outcomes { margin:14px 0 0; padding:0; list-style:none; }
+  .outcomes li { background:var(--card); border:1px solid var(--line); border-left-width:4px; border-radius:8px; padding:8px 12px; margin-bottom:6px; }
+  .empty { color:var(--muted); padding:28px; text-align:center; background:var(--card); border:1px dashed var(--line); border-radius:10px; }
+  .note { color:var(--muted); font-size:13px; margin-top:14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>季报汇成一页表 <small>report-fold v{{ version }}</small></h1>
+  <p class="sub">上传上市公司季度报告 PDF，抽出关键数字，勾稽后排成一张可比的表。金额为年初至报告期末、合并口径，单位亿元。</p>
+
+  <form method="post" action="/" enctype="multipart/form-data">
+    <input type="file" name="files" accept="application/pdf,.pdf" multiple required>
+    <button type="submit">上传并汇总</button>
+  </form>
+
+  {% if outcomes %}
+  <ul class="outcomes">
+    {% for o in outcomes %}
+    <li><b>{{ o.file }}</b>　<span class="tag {% if o.status == '通过' %}ok{% elif o.status == '已存在' %}warn{% else %}bad{% endif %}">{{ o.status }}</span>　{{ o.detail }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  {% set s = summary %}
+  {% if s.n == 0 %}
+  <p class="empty">表里还没有报告。</p>
+  {% else %}
+  <div class="cards">
+    <div class="card"><b>{{ s.n }}</b><span>份报告</span></div>
+    <div class="card"><b>{{ s.totals_yi.total_rev|num }}</b><span>营业总收入合计（亿元）</span></div>
+    <div class="card"><b>{{ s.totals_yi.np_parent|num }}</b><span>归母净利润合计（亿元）</span></div>
+    <div class="card"><b {% if s.checks_failed %}style="color:var(--bad)"{% endif %}>{{ s.checks_total - s.checks_failed }}/{{ s.checks_total }}</b><span>核对通过</span></div>
+  </div>
+  <div class="links"><a href="/reports.xlsx">下载 Excel（总表、核对、出处）</a></div>
+  <table>
+    <thead><tr>
+      <th>代码</th><th>简称</th>
+      <th>营业总收入</th><th>同比 %</th>
+      <th>归母净利润</th><th>同比 %</th>
+      <th>扣非归母净利润</th><th>同比 %</th>
+      <th>经营现金流净额</th><th>同比 %</th>
+      <th>毛利率 %</th><th>核对</th>
+    </tr></thead>
+    <tbody>
+    {% for r in s.rows %}
+      <tr>
+        <td>{{ r.code }}</td><td>{{ r.name }}</td>
+        <td>{{ r.total_rev.yi|num }}</td><td class="{{ 'pos' if r.total_rev.yoy_pct >= 0 else 'neg' }}">{{ '%+.2f'|format(r.total_rev.yoy_pct) }}</td>
+        <td>{{ r.np_parent.yi|num }}</td><td class="{{ 'pos' if r.np_parent.yoy_pct >= 0 else 'neg' }}">{{ '%+.2f'|format(r.np_parent.yoy_pct) }}</td>
+        <td>{{ r.np_deduct.yi|num }}</td><td class="{{ 'pos' if r.np_deduct.yoy_pct >= 0 else 'neg' }}">{{ '%+.2f'|format(r.np_deduct.yoy_pct) }}</td>
+        <td>{{ r.ocf.yi|num }}</td><td class="{{ 'pos' if r.ocf.yoy_pct >= 0 else 'neg' }}">{{ '%+.2f'|format(r.ocf.yoy_pct) }}</td>
+        <td>{{ '%.1f'|format(r.gross_margin_pct) if r.gross_margin_pct is not none else '未披露' }}</td>
+        <td><a href="/reports/{{ r.source.sha }}"><span class="tag {% if r.ok %}ok{% else %}bad{% endif %}">{{ r.checks|selectattr('ok')|list|length }}/{{ r.checks|length }}</span></a></td>
+      </tr>
+    {% endfor %}
+      <tr class="total">
+        <td></td><td>合计</td>
+        <td>{{ s.totals_yi.total_rev|num }}</td><td></td>
+        <td>{{ s.totals_yi.np_parent|num }}</td><td></td>
+        <td>{{ s.totals_yi.np_deduct|num }}</td><td></td>
+        <td>{{ s.totals_yi.ocf|num }}</td><td></td>
+        <td></td><td></td>
+      </tr>
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% for r in s.rows %}
+  <details>
+    <summary>{{ r.code }} {{ r.name }}：主要报表单位「{{ r.key_table_unit }}」，合并报表单位「{{ r.statement_unit }}」{% if not r.total_rev_equals_rev %}，营业总收入比营业收入多 {{ r.total_rev_minus_rev_yi|num }} 亿{% endif %}</summary>
+    <ul class="checks">
+      {% for c in r.checks %}
+      <li><span class="tag {% if c.ok %}ok{% else %}bad{% endif %}">{{ '通过' if c.ok else '未通过' }}</span><span>{{ c.detail }}</span></li>
+      {% endfor %}
+      <li><span class="tag">出处</span><span>营业总收入 第 {{ r.total_rev.page }} 页；归母净利润 第 {{ r.np_parent.page }} 页；扣非 第 {{ r.np_deduct.page }} 页；经营现金流 第 {{ r.ocf.page }} 页{% if r.gross_margin_page %}；毛利率 第 {{ r.gross_margin_page }} 页{% endif %}。文件 {{ r.file }}，sha256 {{ r.sha256[:16] }}…</span></li>
+    </ul>
+  </details>
+  {% endfor %}
+
+  <p class="note">同比：营业总收入按合并利润表两期金额倒算；其余为季报披露值，并与合并报表倒算值逐家比对。毛利率只列季报正文披露了数字的公司。</p>
+</main>
+</body>
+</html>

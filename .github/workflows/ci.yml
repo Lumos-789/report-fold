@@ -1,0 +1,40 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -r requirements.txt pytest httpx
+      - run: python -m pytest -q
+      - run: python -m report_fold --help
+      - run: report-fold table --help
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t report-fold:ci .
+      - name: the container starts and reports healthy
+        run: |
+          docker run -d --rm --name report-fold-ci -p 8000:8000 report-fold:ci
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8000/healthz; then echo; break; fi
+            sleep 3
+          done
+          test "$(docker inspect --format='{{.State.Health.Status}}' report-fold-ci)" = healthy
+          curl -fsS http://127.0.0.1:8000/ | grep -q "report-fold"
+          docker stop report-fold-ci

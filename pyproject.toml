@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "report-fold"
+version = "0.1.0"
+description = "Fold listed-company quarterly report PDFs into one comparable table"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [{ name = "report-fold contributors" }]
+dependencies = [
+    "pdfplumber>=0.11,<1",
+    "openpyxl>=3.1,<4",
+    "fastapi>=0.110,<1",
+    "uvicorn>=0.28,<1",
+    "python-multipart>=0.0.9,<1",
+    "jinja2>=3.1,<4",
+]
+keywords = ["quarterly-report", "pdf", "finance", "xlsx"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+report-fold = "report_fold.cli:main"
+
+[tool.setuptools]
+packages = ["report_fold"]
+
+[tool.setuptools.package-data]
+report_fold = ["templates/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

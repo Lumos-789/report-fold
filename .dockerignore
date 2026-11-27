@@ -1,0 +1,16 @@
+.git
+.github
+__pycache__
+*.pyc
+.pytest_cache
+*.egg-info
+build
+dist
+.venv
+venv
+data
+out
+tests
+tools
+*.xlsx
+.DS_Store
