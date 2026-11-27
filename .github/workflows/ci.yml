@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -r requirements.txt pytest httpx
+      - run: pip install -r requirements.txt pytest httpx .
       - run: python -m pytest -q
       - run: python -m report_fold --help
       - run: report-fold table --help
@@ -31,10 +31,13 @@ jobs:
       - name: the container starts and reports healthy
         run: |
           docker run -d --rm --name report-fold-ci -p 8000:8000 report-fold:ci
-          for i in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:8000/healthz; then echo; break; fi
+          for i in $(seq 1 60); do
+            status=$(docker inspect --format='{{.State.Health.Status}}' report-fold-ci)
+            if [ "$status" = healthy ] || [ "$status" = unhealthy ]; then break; fi
             sleep 3
           done
-          test "$(docker inspect --format='{{.State.Health.Status}}' report-fold-ci)" = healthy
+          echo "container health: $status"
+          if [ "$status" != healthy ]; then docker logs report-fold-ci; exit 1; fi
+          curl -fsS http://127.0.0.1:8000/healthz; echo
           curl -fsS http://127.0.0.1:8000/ | grep -q "report-fold"
           docker stop report-fold-ci
